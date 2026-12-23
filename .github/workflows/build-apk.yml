@@ -29,16 +29,36 @@ jobs:
         with:
           gradle-version: "8.7"
 
-      - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon
+      - name: Decode Release Keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "ERROR: Missing KEYSTORE_BASE64 secret!"
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/rosemary-release.jks"
+
+      - name: Build Signed Release APK
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/rosemary-release.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: gradle assembleRelease --no-daemon
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk RosemaryFlowers.apk
+        run: cp app/build/outputs/apk/release/app-release.apk RosemaryFlowers.apk
 
       - name: Publish Release with Direct Download Link
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0
-          name: أزهار رووز ميري v1.0
+          tag_name: v1.1
+          name: أزهار رووز ميري v1.1
           files: RosemaryFlowers.apk
-          body: التطبيق الرسمي لمتجر أزهار رووز ميري مع إشعارات القرب من المحل في صيدا.
+          body: |-
+            التحديث v1.1 لتطبيق أزهار رووز ميري (نسخة موقّعة بمفتاح دائم):
+            - زر ثابت أعلى الصفحة «حدّث الصفحة» مع تنظيف الكاش.
+            - إخفاء زر «فعّل الإشعارات» داخل التطبيق تلقائياً.
+            - إشعار تلقائي عند إضافة 5 منتجات جديدة أو أكثر في المتجر.
+            - نظام تنبيه تلقائي عند توفر تحديثات مستقبلية للتطبيق.
