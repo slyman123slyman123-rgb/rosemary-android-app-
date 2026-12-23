@@ -29,23 +29,29 @@ jobs:
         with:
           gradle-version: "8.7"
 
-      - name: Decode Release Keystore
+      - name: Decode and Verify Release Keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          RAW_STORE_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          RAW_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
+          RAW_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
           CLEAN_B64="$(printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]')"
+          CLEAN_STORE_PASS="$(printf '%s' "$RAW_STORE_PASS" | tr -d '[:space:]')"
+          CLEAN_KEY_PASS="$(printf '%s' "$RAW_KEY_PASS" | tr -d '[:space:]')"
+          CLEAN_KEY_ALIAS="$(printf '%s' "$RAW_KEY_ALIAS" | tr -d '[:space:]')"
           if [ -z "$CLEAN_B64" ]; then
-            echo "ERROR: KEYSTORE_BASE64 secret is empty or name mismatch!"
+            echo "ERROR: KEYSTORE_BASE64 secret is missing or empty!"
             exit 1
           fi
           printf '%s' "$CLEAN_B64" | base64 -d > "$RUNNER_TEMP/rosemary-release.jks"
+          keytool -list -keystore "$RUNNER_TEMP/rosemary-release.jks" -storepass "$CLEAN_STORE_PASS" -alias "$CLEAN_KEY_ALIAS"
+          echo "KEYSTORE_PASSWORD=$CLEAN_STORE_PASS" >> "$GITHUB_ENV"
+          echo "KEY_PASSWORD=$CLEAN_KEY_PASS" >> "$GITHUB_ENV"
+          echo "KEY_ALIAS=$CLEAN_KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "KEYSTORE_PATH=$RUNNER_TEMP/rosemary-release.jks" >> "$GITHUB_ENV"
 
       - name: Build Signed Release APK
-        env:
-          KEYSTORE_PATH: ${{ runner.temp }}/rosemary-release.jks
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: gradle assembleRelease --no-daemon
 
       - name: Rename APK
